@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="XCタイマー">
+  <meta name="theme-color" content="#0f172a">
+  <title>XCタイマー - タイム差計測</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      background-color: #020617;
+      color: #f8fafc;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .safe-pb {
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+    .safe-pt {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    .tap-active:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-50 selection:bg-sky-500 selection:text-white">
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 safe-pt pb-3 shadow-lg">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="text-[10px] font-bold tracking-wider text-sky-400 uppercase">XC TIMER</div>
+        <h1 id="header-race-name" class="text-sm sm:text-base font-black text-white truncate">大会名未設定</h1>
+      </div>
+      <div class="text-right shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5">
+        <div class="text-[9px] font-bold text-slate-400 leading-none mb-0.5">現在時刻</div>
+        <div id="live-clock" class="text-lg sm:text-xl font-black text-emerald-400 tabular-nums leading-none">--:--:--</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 w-full max-w-lg mx-auto px-3 pt-3 pb-24">
+
+    <!-- ==================== 計測タブ ==================== -->
+    <section id="tab-measure" class="space-y-4">
+      <!-- 選手検索・選択 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-black text-slate-200 flex items-center gap-2">
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+            選手を選択
+          </h2>
+          <span id="measure-selected-badge" class="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">未選択</span>
+        </div>
+
+        <input type="text" id="measure-search" inputmode="text" placeholder="ビブ番号 または 氏名で検索..."
+          class="w-full h-12 bg-slate-950 border-2 border-slate-700 focus:border-sky-400 rounded-xl px-3.5 text-base font-bold text-white placeholder-slate-500 outline-none">
+
+        <div id="measure-athlete-list" class="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+          <!-- JSで描画 -->
+        </div>
+      </div>
+
+      <!-- 選択中選手の計測パネル -->
+      <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-4 space-y-4 shadow-xl">
+        <div id="selected-athlete-info" class="text-center py-2">
+          <div class="text-sm font-bold text-slate-400">上のリストから選手を選んでください</div>
+        </div>
+
+        <button type="button" id="btn-record-pass" disabled
+          class="tap-active w-full h-24 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-2xl shadow-lg shadow-emerald-950/50 transition flex flex-col items-center justify-center gap-1 border-2 border-emerald-300 disabled:border-slate-700">
+          <span>通過を記録</span>
+          <span id="btn-record-sub" class="text-xs font-bold opacity-80">現在時刻をタイム記録します</span>
+        </button>
+
+        <!-- 微調整コントロール（計測済み選手を選択時） -->
+        <div id="adjust-time-box" class="hidden pt-3 border-t border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between text-xs font-bold text-slate-300">
+            <span>通過時刻の微調整</span>
+            <span id="adjust-current-time" class="font-mono text-emerald-400 text-sm font-black">--:--:--</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" data-adjust="-10" class="tap-active h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-100">-10秒</button>
+            <button type="button" data-adjust="-1" class="tap-active h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-100">-1秒</button>
+            <button type="button" data-adjust="1" class="tap-active h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-100">+1秒</button>
+            <button type="button" data-adjust="10" class="tap-active h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-100">+10秒</button>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="adjust-manual-input" placeholder="HH:MM:SS"
+              class="flex-1 h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm font-mono font-bold text-white outline-none focus:border-sky-400">
+            <button type="button" id="btn-adjust-manual-apply" class="tap-active px-4 h-11 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs">適用</button>
+            <button type="button" id="btn-record-delete" class="tap-active px-3 h-11 rounded-xl bg-rose-900/70 hover:bg-rose-800 border border-rose-500/60 text-rose-100 font-black text-xs">取消</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 速報タブ ==================== -->
+    <section id="tab-results" class="hidden space-y-3">
+      <div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3">
+        <div>
+          <h2 class="text-base font-black text-white">速報ランキング</h2>
+          <p id="results-summary" class="text-xs font-bold text-slate-400">計測済み: 0名</p>
+        </div>
+        <button type="button" id="btn-export-results" class="tap-active px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-sky-300">
+          結果をコピー
+        </button>
+      </div>
+      <div id="results-list" class="space-y-2.5">
+        <!-- JSで描画 -->
+      </div>
+    </section>
+
+    <!-- ==================== リストタブ ==================== -->
+    <section id="tab-list" class="hidden space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btn-open-ocr"
+          class="tap-active h-14 rounded-2xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-sm flex items-center justify-center gap-2 shadow">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>写真からAI取込</span>
+        </button>
+        <button type="button" id="btn-open-text-import"
+          class="tap-active h-14 rounded-2xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-slate-100 font-black text-sm flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>テキスト取込</span>
+        </button>
+      </div>
+
+      <!-- 手動追加フォーム -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-black text-slate-200">選手を手動追加</h2>
+          <button type="button" id="btn-clear-athletes" class="text-xs font-bold text-rose-400 hover:text-rose-300">全消去</button>
+        </div>
+        <div class="grid grid-cols-12 gap-2">
+          <input type="text" id="add-bib" inputmode="numeric" placeholder="ビブ" class="col-span-3 h-11 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-sm font-bold text-white outline-none focus:border-sky-400">
+          <input type="text" id="add-name" placeholder="氏名" class="col-span-5 h-11 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-sm font-bold text-white outline-none focus:border-sky-400">
+          <input type="text" id="add-start" placeholder="10:00:00" value="10:00:00" class="col-span-4 h-11 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-xs font-mono font-bold text-white outline-none focus:border-sky-400">
+        </div>
+        <div class="flex gap-2">
+          <input type="text" id="add-team" placeholder="所属（任意）" class="flex-1 h-11 bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-sm font-bold text-white outline-none focus:border-sky-400">
+          <button type="button" id="btn-add-athlete" class="tap-active px-5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm">追加</button>
+        </div>
+      </div>
+
+      <!-- 選手一覧 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-black text-slate-200">登録選手一覧</h3>
+          <span id="athlete-count-badge" class="text-xs font-black px-2 py-0.5 rounded-lg bg-slate-800 text-sky-300">0名</span>
+        </div>
+        <div id="manage-athlete-list" class="space-y-1.5">
+          <!-- JSで描画 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 設定タブ ==================== -->
+    <section id="tab-settings" class="hidden space-y-4">
+      <!-- 大会名設定 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-black text-white">大会名設定</h2>
+        <div class="flex gap-2">
+          <input type="text" id="setting-race-name" placeholder="例: 2027 全日本クロスカントリー大会"
+            class="flex-1 h-12 bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3 text-sm font-bold text-white outline-none">
+          <button type="button" id="btn-save-race-name" class="tap-active px-4 h-12 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm shrink-0">保存</button>
+        </div>
+      </div>
+
+      <!-- Gemini APIキー設定（localStorage） -->
+      <div class="bg-slate-900 border-2 border-indigo-500/70 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-black text-indigo-200 flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+            Gemini APIキー設定
+          </h2>
+          <span id="api-status-settings" class="text-[11px] font-black px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-400">未設定</span>
+        </div>
+        <p class="text-xs font-bold text-slate-400 leading-relaxed">
+          写真取り込み（AI OCR）を使うためのAPIキーです。キーはこの端末のブラウザ（<code class="text-slate-300">localStorage</code>）にのみ保存され、GitHub等のコードには含まれません。
+        </p>
+        <div class="flex gap-2">
+          <input type="password" id="setting-api-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gemini APIキーを入力"
+            class="flex-1 min-w-0 h-12 bg-slate-950 border-2 border-slate-700 focus:border-indigo-400 rounded-xl px-3 text-sm font-mono font-bold text-white outline-none">
+          <button type="button" id="btn-toggle-key-settings" aria-label="表示切替"
+            class="tap-active w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-save-key-settings"
+            class="tap-active h-12 rounded-xl bg-indigo-600 hover:bg-indigo-500 border border-indigo-300 text-white font-black text-sm">
+            キーを保存
+          </button>
+          <button type="button" id="btn-clear-key-settings"
+            class="tap-active h-12 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-300 font-black text-sm">
+            キーを削除
+          </button>
+        </div>
+        <div id="api-msg-settings" class="hidden text-xs font-bold rounded-xl p-2.5 border"></div>
+      </div>
+
+      <!-- 全データリセット -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="text-sm font-black text-rose-300">データ管理</h2>
+        <button type="button" id="btn-reset-all"
+          class="tap-active w-full h-12 rounded-xl bg-rose-950/70 hover:bg-rose-900 border-2 border-rose-500/70 text-rose-200 font-black text-sm">
+          全データ（選手・計測記録・大会名）をリセット
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 下部タブナビゲーション -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur border-t border-slate-800 safe-pb">
+    <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
+      <button type="button" data-tab="measure" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-sky-400 font-black text-xs">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>計測</span>
+      </button>
+      <button type="button" data-tab="results" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-bold text-xs">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <span>速報</span>
+      </button>
+      <button type="button" data-tab="list" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-bold text-xs">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+        <span>リスト</span>
+      </button>
+      <button type="button" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-bold text-xs">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== OCRモーダル ==================== -->
+  <div id="modal-ocr" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-lg max-h-[92vh] bg-slate-900 border-2 border-slate-700 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <h3 class="text-base font-black text-white">写真からAI取込（OCR）</h3>
+        <button type="button" id="btn-close-ocr" class="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 font-black text-lg flex items-center justify-center">×</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3 flex-1">
+        <!-- モーダル内APIキー設定 -->
+        <div class="bg-slate-950 border border-indigo-500/50 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-indigo-200">Gemini APIキー（端末保存）</span>
+            <span id="api-status-ocr" class="text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-400">未設定</span>
+          </div>
+          <div class="flex gap-1.5">
+            <input type="password" id="ocr-api-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gemini APIキーを入力"
+              class="flex-1 min-w-0 h-10 bg-slate-900 border border-slate-700 rounded-lg px-2.5 text-xs font-mono font-bold text-white outline-none focus:border-indigo-400">
+            <button type="button" id="btn-toggle-key-ocr" class="w-10 h-10 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="btn-save-key-ocr" class="tap-active h-9 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs">保存</button>
+            <button type="button" id="btn-clear-key-ocr" class="tap-active h-9 rounded-lg bg-slate-800 border border-slate-600 text-rose-300 font-black text-xs">削除</button>
+          </div>
+        </div>
+
+        <!-- 画像選択 -->
+        <div class="space-y-2">
+          <label class="block w-full cursor-pointer">
+            <input type="file" id="ocr-file-input" accept="image/*" multiple class="hidden">
+            <div class="tap-active w-full h-14 rounded-xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-sm flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <span>スタートリストの写真を選択（複数可）</span>
+            </div>
+          </label>
+          <div id="ocr-status-box" class="hidden rounded-xl border p-3 text-xs font-bold whitespace-pre-wrap leading-relaxed"></div>
+        </div>
+
+        <!-- プレビュー -->
+        <div id="ocr-preview-area" class="hidden space-y-2">
+          <div class="text-xs font-bold text-slate-300">
+            大会名: <span id="ocr-preview-race-name" class="text-sky-300 font-black"></span>
+          </div>
+          <div class="max-h-52 overflow-y-auto border border-slate-700 rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-800 text-slate-300 sticky top-0">
+                <tr>
+                  <th class="px-2 py-1.5">ビブ</th>
+                  <th class="px-2 py-1.5">氏名</th>
+                  <th class="px-2 py-1.5">所属</th>
+                  <th class="px-2 py-1.5">開始</th>
+                </tr>
+              </thead>
+              <tbody id="ocr-preview-tbody" class="divide-y divide-slate-800 bg-slate-950"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3 border-t border-slate-800 flex gap-2">
+        <button type="button" id="btn-cancel-ocr" class="flex-1 h-12 rounded-xl bg-slate-800 text-slate-200 font-black text-sm">閉じる</button>
+        <button type="button" id="btn-apply-ocr" disabled class="flex-1 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-black text-sm">この内容を取り込む</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== テキスト予備取込モーダル ==================== -->
+  <div id="modal-text-import" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-lg bg-slate-900 border-2 border-slate-700 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <h3 class="text-base font-black text-white">テキストから一括取込</h3>
+        <button type="button" id="btn-close-text-import" class="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 font-black text-lg flex items-center justify-center">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <p class="text-xs font-bold text-slate-400 leading-relaxed">
+          1行ごとに「ビブ 氏名 所属 開始時刻」をスペース・カンマ・タブ区切りで貼り付けてください。<br>
+          例：<code class="text-sky-300">1 山田 太郎 北海道 10:00:00</code>
+        </p>
+        <textarea id="text-import-input" rows="7" placeholder="1 山田太郎 北海道 10:00:00&#10;2 佐藤花子 青森 10:00:30"
+          class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl p-3 text-xs font-mono font-bold text-white outline-none"></textarea>
+      </div>
+      <div class="p-3 border-t border-slate-800 flex gap-2">
+        <button type="button" id="btn-cancel-text-import" class="flex-1 h-12 rounded-xl bg-slate-800 text-slate-200 font-black text-sm">キャンセル</button>
+        <button type="button" id="btn-apply-text-import" class="flex-1 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm">一括登録する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認ダイアログ（alert/confirm代替） -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+      <h3 id="confirm-title" class="text-base font-black text-white">確認</h3>
+      <p id="confirm-message" class="text-sm font-bold text-slate-300 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btn-confirm-cancel" class="h-11 rounded-xl bg-slate-800 text-slate-200 font-black text-sm">キャンセル</button>
+        <button type="button" id="btn-confirm-ok" class="h-11 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-black shadow-2xl border whitespace-nowrap"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'xc_ski_timer_v11';
+      const GEMINI_API_KEY_STORAGE_KEY = 'xc_ski_gemini_api_key';
+
+      /** アプリ状態 */
+      let state = {
+        raceName: 'クロスカントリースキー大会',
+        athletes: [], // { bib, name, team, startTime: "HH:MM:SS" }
+        records: {}   // { [bib]: finishSecOfDay (number) }
+      };
+
+      let selectedBib = null;
+      let ocrDraft = { raceName: '', athletes: [] };
+      let confirmCallback = null;
+      let toastTimer = null;
+
+      /* ---------------- ユーティリティ ---------------- */
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message, type) {
+        const el = byId('toast');
+        if (!el) return;
+        const styles = {
+          success: 'bg-emerald-950 border-emerald-400 text-emerald-200',
+          warn: 'bg-amber-950 border-amber-400 text-amber-200',
+          error: 'bg-rose-950 border-rose-400 text-rose-200',
+          info: 'bg-slate-900 border-sky-400 text-sky-200'
+        };
+        el.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-black shadow-2xl border whitespace-nowrap ' + (styles[type] || styles.info);
+        el.textContent = message;
+        el.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('hidden');
+        }, 2800);
+      }
+
+      function openConfirm(title, message, onOk) {
+        const modal = byId('modal-confirm');
+        if (!modal) return;
+        const t = byId('confirm-title');
+        const m = byId('confirm-message');
+        if (t) t.textContent = title;
+        if (m) m.textContent = message;
+        confirmCallback = onOk;
+        modal.classList.remove('hidden');
+      }
+
+      function normalizeRaceName(raw) {
+        if (!raw) return '';
+        return String(raw)
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/[【】\[\]「」『』()（）]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60);
+      }
+
+      function parseTimeToSec(timeStr) {
+        const m = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?$/);
+        if (!m) return null;
+        const h = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        const sec = m[3] ? parseFloat(m[3]) : 0;
+        if (isNaN(h) || isNaN(min) || isNaN(sec)) return null;
+        return h * 3600 + min * 60 + sec;
+      }
+
+      function formatSecToHMS(totalSec) {
+        if (totalSec == null || isNaN(totalSec)) return '--:--:--';
+        let s = Math.round(totalSec);
+        if (s < 0) s += 86400;
+        const h = Math.floor(s / 3600) % 24;
+        const m = Math.floor((s % 3600) / 60);
+        const sec = s % 60;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+      }
+
+      function formatDuration(sec) {
+        if (sec == null || isNaN(sec)) return '--:--';
+        const neg = sec < 0;
+        const abs = Math.abs(sec);
+        const h = Math.floor(abs / 3600);
+        const m = Math.floor((abs % 3600) / 60);
+        const s = Math.round(abs % 60);
+        const body = (h > 0 ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+        return (neg ? '-' : '') + body;
+      }
+
+      /** トップとのタイム差を表示（-0.0 / +0.0 を排除） */
+      function formatDiffSec(diffSec) {
+        if (diffSec == null || isNaN(diffSec)) return '--';
+        const rounded = Math.round(diffSec * 10) / 10;
+        if (rounded === 0 || Object.is(rounded, -0)) return '0.0';
+        return (rounded > 0 ? '+' : '') + rounded.toFixed(1) + '秒';
+      }
+
+      function nowSecOfDay() {
+        const d = new Date();
+        return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+      }
+
+      /* ---------------- 永続化 ---------------- */
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.raceName = typeof parsed.raceName === 'string' && parsed.raceName.trim()
+              ? parsed.raceName.trim()
+              : 'クロスカントリースキー大会';
+            state.athletes = Array.isArray(parsed.athletes) ? parsed.athletes : [];
+            state.records = parsed.records && typeof parsed.records === 'object' ? parsed.records : {};
+          }
+        } catch (e) {
+          console.error('loadState error:', e);
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.error('saveState error:', e);
+        }
+      }
+
+      /* ---------------- Gemini APIキー管理 ---------------- */
+      function getStoredApiKey() {
+        try {
+          return String(localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY) || '').trim();
+        } catch (e) {
+          console.error('getStoredApiKey error:', e);
+          return '';
+        }
+      }
+
+      function setStoredApiKey(key) {
+        const cleaned = String(key || '').trim();
+        try {
+          if (cleaned) {
+            localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, cleaned);
+          } else {
+            localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
+          }
+        } catch (e) {
+          console.error('setStoredApiKey error:', e);
+        }
+        syncApiKeyUI();
+      }
+
+      function syncApiKeyUI() {
+        const key = getStoredApiKey();
+        const hasKey = key.length > 0;
+        const sInput = byId('setting-api-key-input');
+        const oInput = byId('ocr-api-key-input');
+        if (sInput && document.activeElement !== sInput) sInput.value = key;
+        if (oInput && document.activeElement !== oInput) oInput.value = key;
+
+        const label = hasKey ? '保存済み' : '未設定';
+        const clsSettings = hasKey
+          ? 'text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-950 border border-emerald-400 text-emerald-200'
+          : 'text-[11px] font-black px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-400';
+        const clsOcr = hasKey
+          ? 'text-[10px] font-black px-2 py-0.5 rounded bg-emerald-950 border border-emerald-400 text-emerald-200'
+          : 'text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-400';
+
+        const sBadge = byId('api-status-settings');
+        const oBadge = byId('api-status-ocr');
+        if (sBadge) { sBadge.textContent = label; sBadge.className = clsSettings; }
+        if (oBadge) { oBadge.textContent = label; oBadge.className = clsOcr; }
+      }
+
+      function showSettingsApiMsg(msg, isError) {
+        const el = byId('api-msg-settings');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = 'text-xs font-bold rounded-xl p-2.5 border ' + (isError
+          ? 'bg-rose-950/80 border-rose-500 text-rose-200'
+          : 'bg-emerald-950/80 border-emerald-500 text-emerald-200');
+        el.classList.remove('hidden');
+      }
+
+      /* ---------------- 描画関数 ---------------- */
+      function renderHeader() {
+        const rn = byId('header-race-name');
+        if (rn) rn.textContent = state.raceName || '大会名未設定';
+        const srn = byId('setting-race-name');
+        if (srn && document.activeElement !== srn) srn.value = state.raceName || '';
+      }
+
+      function renderMeasureTab() {
+        const search = (byId('measure-search')?.value || '').trim().toLowerCase();
+        const container = byId('measure-athlete-list');
+        if (!container) return;
+
+        const filtered = state.athletes.filter(a => {
+          if (!search) return true;
+          return String(a.bib).toLowerCase().includes(search) ||
+                 String(a.name).toLowerCase().includes(search) ||
+                 String(a.team || '').toLowerCase().includes(search);
+        });
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<div class="text-center text-xs font-bold text-slate-500 py-6">該当する選手がいません。「リスト」タブから追加してください。</div>';
+        } else {
+          container.innerHTML = filtered.map(a => {
+            const isSel = selectedBib === String(a.bib);
+            const rec = state.records[String(a.bib)];
+            const doneBadge = rec != null
+              ? '<span class="text-[11px] font-mono font-black px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/60 text-emerald-300">' + escapeHtml(formatSecToHMS(rec)) + '</span>'
+              : '<span class="text-[11px] font-bold text-slate-500">未計測</span>';
+            return (
+              '<button type="button" data-select-bib="' + escapeHtml(a.bib) + '" class="tap-active w-full text-left px-3 py-2.5 rounded-xl border-2 flex items-center justify-between gap-2 ' +
+              (isSel ? 'bg-sky-950/70 border-sky-400' : 'bg-slate-950 border-slate-800 hover:border-slate-600') + '">' +
+                '<div class="flex items-center gap-2.5 min-w-0">' +
+                  '<span class="w-10 h-8 rounded-lg bg-slate-800 text-sky-300 font-black text-sm flex items-center justify-center shrink-0 tabular-nums">' + escapeHtml(a.bib) + '</span>' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-sm font-black text-white truncate">' + escapeHtml(a.name) + '</div>' +
+                    '<div class="text-[11px] font-bold text-slate-400 truncate">' + escapeHtml(a.team || '—') + ' / 開始 ' + escapeHtml(a.startTime || '--:--:--') + '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="shrink-0">' + doneBadge + '</div>' +
+              '</button>'
+            );
+          }).join('');
+        }
+
+        // 選択中選手パネル
+        const badge = byId('measure-selected-badge');
+        const info = byId('selected-athlete-info');
+        const btnRec = byId('btn-record-pass');
+        const btnSub = byId('btn-record-sub');
+        const adjBox = byId('adjust-time-box');
+        const adjCur = byId('adjust-current-time');
+        const adjInp = byId('adjust-manual-input');
+
+        const selected = state.athletes.find(a => String(a.bib) === String(selectedBib));
+        if (!selected) {
+          if (badge) badge.textContent = '未選択';
+          if (info) info.innerHTML = '<div class="text-sm font-bold text-slate-400">上のリストから選手を選んでください</div>';
+          if (btnRec) btnRec.disabled = true;
+          if (btnSub) btnSub.textContent = '選手を選択すると記録できます';
+          if (adjBox) adjBox.classList.add('hidden');
+          return;
+        }
+
+        const recSec = state.records[String(selected.bib)];
+        if (badge) badge.textContent = 'ビブ ' + selected.bib;
+        if (info) {
+          info.innerHTML =
+            '<div class="flex items-center justify-center gap-2 mb-1">' +
+              '<span class="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white font-black text-sm tabular-nums">#' + escapeHtml(selected.bib) + '</span>' +
+              '<span class="text-xl font-black text-white">' + escapeHtml(selected.name) + '</span>' +
+            '</div>' +
+            '<div class="text-xs font-bold text-slate-400">' + escapeHtml(selected.team || '所属なし') + ' ／ スタート時刻: <span class="font-mono text-slate-200">' + escapeHtml(selected.startTime || '--:--:--') + '</span></div>';
+        }
+        if (btnRec) btnRec.disabled = false;
+        if (btnSub) btnSub.textContent = recSec != null ? '現在時刻で上書き記録します' : '現在時刻を通過タイムとして記録';
+
+        if (recSec != null && adjBox) {
+          adjBox.classList.remove('hidden');
+          const hms = formatSecToHMS(recSec);
+          if (adjCur) adjCur.textContent = hms;
+          if (adjInp && document.activeElement !== adjInp) adjInp.value = hms;
+        } else if (adjBox) {
+          adjBox.classList.add('hidden');
+        }
+      }
+
+      function computeRankedResults() {
+        const rows = [];
+        for (const a of state.athletes) {
+          const rec = state.records[String(a.bib)];
+          if (rec == null) continue;
+          const startSec = parseTimeToSec(a.startTime);
+          const netSec = startSec != null ? (rec - startSec) : rec;
+          rows.push({ athlete: a, finishSec: rec, netSec: netSec });
+        }
+        rows.sort((x, y) => x.netSec - y.netSec);
+        const topSec = rows.length > 0 ? rows[0].netSec : null;
+        return rows.map((r, idx) => ({
+          rank: idx + 1,
+          bib: r.athlete.bib,
+          name: r.athlete.name,
+          team: r.athlete.team,
+          startTime: r.athlete.startTime,
+          finishSec: r.finishSec,
+          netSec: r.netSec,
+          diffSec: topSec != null ? (r.netSec - topSec) : 0
+        }));
+      }
+
+      function renderResultsTab() {
+        const list = byId('results-list');
+        const summary = byId('results-summary');
+        if (!list) return;
+
+        const ranked = computeRankedResults();
+        if (summary) summary.textContent = '計測済み: ' + ranked.length + '名 / 全' + state.athletes.length + '名';
+
+        if (ranked.length === 0) {
+          list.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-sm font-bold text-slate-400">まだ計測データがありません。「計測」タブで通過を記録してください。</div>';
+          return;
+        }
+
+        list.innerHTML = ranked.map(r => {
+          const rankColor = r.rank === 1
+            ? 'bg-amber-400 text-slate-950'
+            : (r.rank === 2 ? 'bg-slate-300 text-slate-950' : (r.rank === 3 ? 'bg-amber-700 text-white' : 'bg-slate-800 text-slate-200'));
+          const diffLabel = formatDiffSec(r.diffSec);
+          const diffCls = r.rank === 1 ? 'text-amber-300' : 'text-sky-300';
+          return (
+            '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow">' +
+              '<div class="flex items-center gap-3 min-w-0">' +
+                '<div class="w-10 h-10 rounded-xl font-black text-lg flex items-center justify-center shrink-0 tabular-nums ' + rankColor + '">' + r.rank + '</div>' +
+                '<div class="min-w-0">' +
+                  '<div class="flex items-center gap-1.5">' +
+                    '<span class="text-xs font-black px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 tabular-nums">#' + escapeHtml(r.bib) + '</span>' +
+                    '<span class="text-base font-black text-white truncate">' + escapeHtml(r.name) + '</span>' +
+                  '</div>' +
+                  '<div class="text-xs font-bold text-slate-400 truncate">' + escapeHtml(r.team || '—') + ' ／ 通過 ' + escapeHtml(formatSecToHMS(r.finishSec)) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="text-right shrink-0">' +
+                '<div class="text-lg font-black text-emerald-400 font-mono tabular-nums leading-tight">' + escapeHtml(formatDuration(r.netSec)) + '</div>' +
+                '<div class="text-xs font-black tabular-nums ' + diffCls + '">' + escapeHtml(diffLabel) + '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderListTab() {
+        const container = byId('manage-athlete-list');
+        const badge = byId('athlete-count-badge');
+        if (badge) badge.textContent = state.athletes.length + '名';
+        if (!container) return;
+
+        if (state.athletes.length === 0) {
+          container.innerHTML = '<div class="text-center text-xs font-bold text-slate-500 py-5">選手が登録されていません。上のボタンから追加してください。</div>';
+          return;
+        }
+
+        container.innerHTML = state.athletes.map(a => (
+          '<div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2.5 min-w-0">' +
+              '<span class="w-9 h-7 rounded-lg bg-slate-800 text-sky-300 font-black text-xs flex items-center justify-center shrink-0 tabular-nums">' + escapeHtml(a.bib) + '</span>' +
+              '<div class="min-w-0">' +
+                '<div class="text-sm font-black text-white truncate">' + escapeHtml(a.name) + '</div>' +
+                '<div class="text-[11px] font-bold text-slate-400 truncate">' + escapeHtml(a.team || '—') + ' ／ 開始 ' + escapeHtml(a.startTime || '--:--:--') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" data-delete-bib="' + escapeHtml(a.bib) + '" class="tap-active px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-black shrink-0">削除</button>' +
+          '</div>'
+        )).join('');
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderMeasureTab();
+        renderResultsTab();
+        renderListTab();
+        syncApiKeyUI();
+      }
+
+      /* ---------------- タブ切替 ---------------- */
+      function switchTab(tabName) {
+        const tabs = ['measure', 'results', 'list', 'settings'];
+        tabs.forEach(t => {
+          const sec = byId('tab-' + t);
+          if (sec) sec.classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.tab === tabName;
+          btn.classList.toggle('text-sky-400', active);
+          btn.classList.toggle('font-black', active);
+          btn.classList.toggle('text-slate-400', !active);
+          btn.classList.toggle('font-bold', !active);
+        });
+        if (tabName === 'results') renderResultsTab();
+        if (tabName === 'measure') renderMeasureTab();
+        if (tabName === 'list') renderListTab();
+        if (tabName === 'settings') syncApiKeyUI();
+      }
+
+      /* ---------------- AI OCR（Gemini API） ---------------- */
+      function setOcrStatus(text, type) {
+        const box = byId('ocr-status-box');
+        if (!box) return;
+        const styles = {
+          info: 'bg-sky-950/80 border-sky-500 text-sky-200',
+          success: 'bg-emerald-950/80 border-emerald-500 text-emerald-200',
+          error: 'bg-rose-950/80 border-rose-500 text-rose-200'
+        };
+        box.className = 'rounded-xl border p-3 text-xs font-bold whitespace-pre-wrap leading-relaxed ' + (styles[type] || styles.info);
+        box.textContent = text;
+        box.classList.remove('hidden');
+      }
+
+      function fileToBase64Part(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = String(reader.result || '');
+            const idx = result.indexOf(',');
+            const base64 = idx >= 0 ? result.slice(idx + 1) : result;
+            resolve({
+              inlineData: {
+                mimeType: file.type || 'image/jpeg',
+                data: base64
+              }
+            });
+          };
+          reader.onerror = () => reject(new Error('画像の読み込みに失敗しました。'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function callGeminiOcr(imageParts) {
+        const apiKey = getStoredApiKey();
+        if (!apiKey) {
+          throw new Error('設定タブまたはこの画面でGemini APIキーを保存してください。');
+        }
+
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey);
+        const promptText = [
+          '添付されたクロスカントリースキーのスタートリスト画像から、大会名と全選手データを抽出してください。',
+          '出力は必ず次のJSON形式のみにしてください（Markdownのコードブロック不要）：',
+          '{"raceName":"大会名","athletes":[{"bib":"1","name":"山田太郎","team":"北海道","startTime":"10:00:00"}]}',
+          'startTimeはHH:MM:SS形式、不明な場合は"10:00:00"にしてください。'
+        ].join('\n');
+
+        const body = {
+          contents: [{ parts: [{ text: promptText }, ...imageParts] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        };
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        if (!res.ok) {
+          let detail = '';
+          try {
+            const errJson = await res.json();
+            detail = (errJson && errJson.error && errJson.error.message) ? errJson.error.message : JSON.stringify(errJson);
+          } catch (_) {
+            detail = await res.text().catch(() => '');
+          }
+          throw new Error('HTTP ' + res.status + ' : ' + (detail || res.statusText));
+        }
+
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+        return JSON.parse(cleaned);
+      }
+
+      /* ---------------- イベント登録 ---------------- */
+      document.addEventListener('DOMContentLoaded', () => {
+        loadState();
+        renderAll();
+
+        // 時計更新
+        const updateClock = () => {
+          const el = byId('live-clock');
+          if (el) el.textContent = formatSecToHMS(nowSecOfDay());
+        };
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        // 下部タブ
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (btn.dataset.tab) switchTab(btn.dataset.tab);
+          });
+        });
+
+        // 計測タブ：検索
+        byId('measure-search')?.addEventListener('input', renderMeasureTab);
+
+        // 計測タブ：選手選択
+        byId('measure-athlete-list')?.addEventListener('click', e => {
+          const btn = e.target.closest('[data-select-bib]');
+          if (!btn) return;
+          selectedBib = btn.dataset.selectBib;
+          renderMeasureTab();
+        });
+
+        // 計測タブ：通過を記録
+        byId('btn-record-pass')?.addEventListener('click', () => {
+          if (!selectedBib) return;
+          const now = nowSecOfDay();
+          state.records[String(selectedBib)] = now;
+          saveState();
+          renderMeasureTab();
+          renderResultsTab();
+          showToast('ビブ ' + selectedBib + ' を ' + formatSecToHMS(now) + ' で記録しました', 'success');
+        });
+
+        // 計測タブ：微調整ボタン
+        document.querySelectorAll('[data-adjust]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!selectedBib || state.records[String(selectedBib)] == null) return;
+            const delta = parseInt(btn.dataset.adjust, 10) || 0;
+            state.records[String(selectedBib)] += delta;
+            saveState();
+            renderMeasureTab();
+            renderResultsTab();
+          });
+        });
+
+        // 計測タブ：手動時刻適用
+        byId('btn-adjust-manual-apply')?.addEventListener('click', () => {
+          if (!selectedBib) return;
+          const val = (byId('adjust-manual-input')?.value || '').trim();
+          const sec = parseTimeToSec(val);
+          if (sec == null) {
+            showToast('HH:MM:SS 形式で入力してください', 'warn');
+            return;
+          }
+          state.records[String(selectedBib)] = sec;
+          saveState();
+          renderMeasureTab();
+          renderResultsTab();
+          showToast('通過時刻を更新しました', 'success');
+        });
+
+        // 計測タブ：記録取消
+        byId('btn-record-delete')?.addEventListener('click', () => {
+          if (!selectedBib) return;
+          delete state.records[String(selectedBib)];
+          saveState();
+          renderMeasureTab();
+          renderResultsTab();
+          showToast('記録を取り消しました', 'info');
+        });
+
+        // 速報タブ：コピー
+        byId('btn-export-results')?.addEventListener('click', () => {
+          const ranked = computeRankedResults();
+          if (ranked.length === 0) {
+            showToast('コピーする結果がありません', 'warn');
+            return;
+          }
+          const lines = [state.raceName + ' 速報'];
+          ranked.forEach(r => {
+            lines.push(r.rank + '位 #' + r.bib + ' ' + r.name + ' ' + formatDuration(r.netSec) + ' (' + formatDiffSec(r.diffSec) + ')');
+          });
+          const text = lines.join('\n');
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('速報結果をコピーしました', 'success');
+          } catch (_) {
+            showToast('コピーに失敗しました', 'error');
+          }
+          document.body.removeChild(ta);
+        });
+
+        // リストタブ：手動追加
+        byId('btn-add-athlete')?.addEventListener('click', () => {
+          const bib = (byId('add-bib')?.value || '').trim();
+          const name = (byId('add-name')?.value || '').trim();
+          const team = (byId('add-team')?.value || '').trim();
+          const startTime = (byId('add-start')?.value || '10:00:00').trim() || '10:00:00';
+          if (!bib || !name) {
+            showToast('ビブ番号と氏名を入力してください', 'warn');
+            return;
+          }
+          const idx = state.athletes.findIndex(a => String(a.bib) === bib);
+          const item = { bib, name, team, startTime };
+          if (idx >= 0) state.athletes[idx] = item;
+          else state.athletes.push(item);
+          saveState();
+          if (byId('add-bib')) byId('add-bib').value = '';
+          if (byId('add-name')) byId('add-name').value = '';
+          if (byId('add-team')) byId('add-team').value = '';
+          renderAll();
+          showToast('選手を登録しました', 'success');
+        });
+
+        // リストタブ：削除
+        byId('manage-athlete-list')?.addEventListener('click', e => {
+          const btn = e.target.closest('[data-delete-bib]');
+          if (!btn) return;
+          const bib = btn.dataset.deleteBib;
+          state.athletes = state.athletes.filter(a => String(a.bib) !== String(bib));
+          delete state.records[String(bib)];
+          if (selectedBib === bib) selectedBib = null;
+          saveState();
+          renderAll();
+          showToast('ビブ ' + bib + ' を削除しました', 'info');
+        });
+
+        // リストタブ：全消去
+        byId('btn-clear-athletes')?.addEventListener('click', () => {
+          if (state.athletes.length === 0) return;
+          openConfirm('選手リストの全消去', '登録されているすべての選手と計測記録を削除します。よろしいですか？', () => {
+            state.athletes = [];
+            state.records = {};
+            selectedBib = null;
+            saveState();
+            renderAll();
+            showToast('選手リストを全消去しました', 'info');
+          });
+        });
+
+        // 設定タブ：大会名保存
+        byId('btn-save-race-name')?.addEventListener('click', () => {
+          const raw = byId('setting-race-name')?.value || '';
+          state.raceName = normalizeRaceName(raw) || 'クロスカントリースキー大会';
+          saveState();
+          renderHeader();
+          showToast('大会名を保存しました', 'success');
+        });
+
+        // APIキー表示切替
+        const bindToggleVis = (btnId, inputId) => {
+          byId(btnId)?.addEventListener('click', () => {
+            const inp = byId(inputId);
+            if (!inp) return;
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+          });
+        };
+        bindToggleVis('btn-toggle-key-settings', 'setting-api-key-input');
+        bindToggleVis('btn-toggle-key-ocr', 'ocr-api-key-input');
+
+        // APIキー保存（設定 / OCR共通）
+        const bindSaveKey = (btnId, inputId, fromSettings) => {
+          byId(btnId)?.addEventListener('click', () => {
+            const val = (byId(inputId)?.value || '').trim();
+            if (!val) {
+              if (fromSettings) showSettingsApiMsg('APIキーを入力してください。', true);
+              showToast('APIキーを入力してください', 'warn');
+              return;
+            }
+            setStoredApiKey(val);
+            if (fromSettings) showSettingsApiMsg('APIキーを端末内に保存しました。', false);
+            showToast('保存しました', 'success');
+          });
+        };
+        bindSaveKey('btn-save-key-settings', 'setting-api-key-input', true);
+        bindSaveKey('btn-save-key-ocr', 'ocr-api-key-input', false);
+
+        // APIキー削除（設定 / OCR共通）
+        const bindClearKey = (btnId, fromSettings) => {
+          byId(btnId)?.addEventListener('click', () => {
+            setStoredApiKey('');
+            if (fromSettings) showSettingsApiMsg('APIキーを削除しました。', false);
+            showToast('削除しました', 'info');
+          });
+        };
+        bindClearKey('btn-clear-key-settings', true);
+        bindClearKey('btn-clear-key-ocr', false);
+
+        // 全データリセット
+        byId('btn-reset-all')?.addEventListener('click', () => {
+          openConfirm('全データリセット', '大会名・選手リスト・計測記録をすべて初期化します（APIキーは残ります）。', () => {
+            state = { raceName: 'クロスカントリースキー大会', athletes: [], records: {} };
+            selectedBib = null;
+            saveState();
+            renderAll();
+            showToast('全データをリセットしました', 'info');
+          });
+        });
+
+        // 確認モーダル
+        byId('btn-confirm-cancel')?.addEventListener('click', () => {
+          confirmCallback = null;
+          byId('modal-confirm')?.classList.add('hidden');
+        });
+        byId('btn-confirm-ok')?.addEventListener('click', () => {
+          const cb = confirmCallback;
+          confirmCallback = null;
+          byId('modal-confirm')?.classList.add('hidden');
+          if (typeof cb === 'function') cb();
+        });
+
+        // OCRモーダル開閉
+        const closeOcr = () => byId('modal-ocr')?.classList.add('hidden');
+        byId('btn-open-ocr')?.addEventListener('click', () => {
+          syncApiKeyUI();
+          ocrDraft = { raceName: '', athletes: [] };
+          byId('ocr-preview-area')?.classList.add('hidden');
+          byId('ocr-status-box')?.classList.add('hidden');
+          const applyBtn = byId('btn-apply-ocr');
+          if (applyBtn) applyBtn.disabled = true;
+          const fileInp = byId('ocr-file-input');
+          if (fileInp) fileInp.value = '';
+          byId('modal-ocr')?.classList.remove('hidden');
+        });
+        byId('btn-close-ocr')?.addEventListener('click', closeOcr);
+        byId('btn-cancel-ocr')?.addEventListener('click', closeOcr);
+
+        // OCR画像選択 → Gemini送信
+        byId('ocr-file-input')?.addEventListener('change', async e => {
+          const files = Array.from(e.target.files || []);
+          if (files.length === 0) return;
+
+          setOcrStatus('画像を解析しています…（' + files.length + '枚）', 'info');
+          const applyBtn = byId('btn-apply-ocr');
+          if (applyBtn) applyBtn.disabled = true;
+
+          try {
+            const parts = await Promise.all(files.map(fileToBase64Part));
+            const result = await callGeminiOcr(parts);
+            const rName = normalizeRaceName(result?.raceName || '');
+            const list = Array.isArray(result?.athletes) ? result.athletes : [];
+
+            ocrDraft = {
+              raceName: rName,
+              athletes: list
+                .filter(a => a && a.bib != null && a.name)
+                .map(a => ({
+                  bib: String(a.bib).trim(),
+                  name: String(a.name).trim(),
+                  team: String(a.team || '').trim(),
+                  startTime: String(a.startTime || '10:00:00').trim()
+                }))
+            };
+
+            const rnEl = byId('ocr-preview-race-name');
+            if (rnEl) rnEl.textContent = ocrDraft.raceName || '（未検出）';
+            const tbody = byId('ocr-preview-tbody');
+            if (tbody) {
+              tbody.innerHTML = ocrDraft.athletes.map(a => (
+                '<tr>' +
+                  '<td class="px-2 py-1.5 font-mono font-bold text-sky-300">' + escapeHtml(a.bib) + '</td>' +
+                  '<td class="px-2 py-1.5 font-bold text-white">' + escapeHtml(a.name) + '</td>' +
+                  '<td class="px-2 py-1.5 text-slate-300">' + escapeHtml(a.team || '—') + '</td>' +
+                  '<td class="px-2 py-1.5 font-mono text-slate-300">' + escapeHtml(a.startTime) + '</td>' +
+                '</tr>'
+              )).join('');
+            }
+            byId('ocr-preview-area')?.classList.remove('hidden');
+            if (applyBtn) applyBtn.disabled = ocrDraft.athletes.length === 0;
+            setOcrStatus(ocrDraft.athletes.length + '名の選手を読み取りました。内容を確認して「この内容を取り込む」を押してください。', 'success');
+          } catch (err) {
+            console.error('OCR error:', err);
+            setOcrStatus('エラー: ' + (err && err.message ? err.message : String(err)), 'error');
+          }
+        });
+
+        // OCR結果反映
+        byId('btn-apply-ocr')?.addEventListener('click', () => {
+          if (ocrDraft.raceName) state.raceName = ocrDraft.raceName;
+          ocrDraft.athletes.forEach(a => {
+            const idx = state.athletes.findIndex(x => String(x.bib) === String(a.bib));
+            if (idx >= 0) state.athletes[idx] = a;
+            else state.athletes.push(a);
+          });
+          saveState();
+          renderAll();
+          closeOcr();
+          showToast(ocrDraft.athletes.length + '名を取り込みました', 'success');
+        });
+
+        // テキスト予備取込モーダル
+        const closeText = () => byId('modal-text-import')?.classList.add('hidden');
+        byId('btn-open-text-import')?.addEventListener('click', () => {
+          byId('modal-text-import')?.classList.remove('hidden');
+        });
+        byId('btn-close-text-import')?.addEventListener('click', closeText);
+        byId('btn-cancel-text-import')?.addEventListener('click', closeText);
+
+        byId('btn-apply-text-import')?.addEventListener('click', () => {
+          const raw = (byId('text-import-input')?.value || '').trim();
+          if (!raw) {
+            showToast('テキストを入力してください', 'warn');
+            return;
+          }
+          const lines = raw.split(/\r?\n/);
+          let count = 0;
+          lines.forEach(line => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            const cols = trimmed.split(/[\t,]+|\s{1,}/).map(c => c.trim()).filter(Boolean);
+            if (cols.length < 2) return;
+            const bib = cols[0];
+            const name = cols[1];
+            const team = cols[2] && !cols[2].includes(':') ? cols[2] : '';
+            const startTime = cols.find(c => /^\d{1,2}:\d{2}(:\d{2})?$/.test(c)) || '10:00:00';
+            const item = { bib, name, team, startTime };
+            const idx = state.athletes.findIndex(x => String(x.bib) === bib);
+            if (idx >= 0) state.athletes[idx] = item;
+            else state.athletes.push(item);
+            count++;
+          });
+          saveState();
+          renderAll();
+          closeText();
+          if (byId('text-import-input')) byId('text-import-input').value = '';
+          showToast(count + '名を一括登録しました', 'success');
+        });
+      });
+
+      // Service Worker 登録（PWA対応）
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(err => {
+            console.warn('SW registration failed:', err);
+          });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
